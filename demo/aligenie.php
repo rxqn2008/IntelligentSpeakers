@@ -25,6 +25,57 @@ try
 
 	$response = new Response();
 
+	// --- 简单文件会话存储（仅示例） ---
+	function session_get($sessionId)
+	{
+		$dir = __DIR__ . '/sessions';
+		if(!is_dir($dir)) mkdir($dir, 0755, true);
+		$file = $dir . '/' . preg_replace('/[^a-zA-Z0-9_\-]/', '_', $sessionId) . '.json';
+		if(!is_file($file)) return NULL;
+		$raw = file_get_contents($file);
+		$data = json_decode($raw, TRUE);
+		if(!$data) return NULL;
+		if(isset($data['expire']) && time() > $data['expire']) { @unlink($file); return NULL; }
+		return $data['data'] ?? NULL;
+	}
+
+	function session_set($sessionId, $data, $ttl = 300)
+	{
+		$dir = __DIR__ . '/sessions';
+		if(!is_dir($dir)) mkdir($dir, 0755, true);
+		$file = $dir . '/' . preg_replace('/[^a-zA-Z0-9_\-]/', '_', $sessionId) . '.json';
+		$payload = ['expire' => time() + $ttl, 'data' => $data];
+		file_put_contents($file, json_encode($payload, JSON_UNESCAPED_UNICODE));
+	}
+
+	function session_clear($sessionId)
+	{
+		$file = __DIR__ . '/sessions/' . preg_replace('/[^a-zA-Z0-9_\-]/', '_', $sessionId) . '.json';
+		if(is_file($file)) @unlink($file);
+	}
+	// --- end session store ---
+
+	$sessionId = $request->sessionId;
+	$session = $sessionId ? session_get($sessionId) : NULL;
+
+	// 如果正在等待 slot（如 waiting_for = 'target'），优先处理补槽
+	if(!empty($session) && !empty($session['waiting_for']) && $session['waiting_for'] === 'target')
+	{
+		$target = trim((string)$request->utterance);
+		if($target !== '')
+		{
+			$response->toText("已记住目标：{$target}，接下来我会执行相关操作。");
+			session_clear($sessionId);
+			$aligenie->response($response);
+		}
+		else
+		{
+			$response->toText('没听清楚，请再说一次目标是什么？');
+			$response->setAskedInfos('target', 1001);
+			$aligenie->response($response);
+		}
+	}
+
 	switch($request->intentName)
 	{
 		case '你好':
@@ -35,6 +86,17 @@ try
 		case 'welcome':
 		case '欢迎':
 			$response->toText('欢迎使用本技能，您可以说："帮助" 查看更多功能。');
+			break;
+
+		// 启动一个示例多轮槽位询问（示例意图：start_multi）
+		case 'start_multi':
+			// 记录会话，等待用户输入 target 槽
+			if($sessionId)
+			{
+				session_set($sessionId, ['waiting_for' => 'target'], 300);
+			}
+			$response->toText('好的，请告诉我目标是什么？');
+			$response->setAskedInfos('target', 1001);
 			break;
 	}
 

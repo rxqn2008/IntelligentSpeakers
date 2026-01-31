@@ -83,10 +83,27 @@ class AliGenie extends Speakers
 	protected function __request()
 	{
 		$raw = file_get_contents('php://input');
+
+		// 如果请求体为空或无法读取，记录上下文并抛出异常
+		if($raw === FALSE || $raw === '')
+		{
+			$msg = date('Y-m-d H:i:s') . PHP_EOL . "Invalid or empty request body" . PHP_EOL . var_export(
+				array('server' => $_SERVER, 'headers' => (function_exists('getallheaders') ? getallheaders() : array())),
+				TRUE
+			) . PHP_EOL . PHP_EOL;
+			file_put_contents('speakers.log', $msg, FILE_APPEND);
+			throw new \Exception('请求体为空或不是有效的 JSON');
+		}
+
 		$input = json_decode($raw, TRUE);
 		if($input === NULL)
 		{
-			throw new Exception('请求体不是有效的 JSON: ' . substr($raw, 0, 128));
+			// 记录原始请求体和请求头，便于调试（始终写入日志以免被 debug 开关忽略）
+			$msg = date('Y-m-d H:i:s') . PHP_EOL . "Invalid JSON in request body" . PHP_EOL . $raw . PHP_EOL . var_export(
+				(function_exists('getallheaders') ? getallheaders() : array()), TRUE
+			) . PHP_EOL . PHP_EOL;
+			file_put_contents('speakers.log', $msg, FILE_APPEND);
+			throw new \Exception('请求体不是有效的 JSON: ' . substr($raw, 0, 128));
 		}
 		
 		//需要解密（仅当存在 securityQuery 且私钥配置时）

@@ -30,6 +30,12 @@ try
 		case '你好':
 			$response->toText('你好，测试用户');
 			break;
+
+		// 天猫/阿里常用的欢迎意图
+		case 'welcome':
+		case '欢迎':
+			$response->toText('欢迎使用本技能，您可以说："帮助" 查看更多功能。');
+			break;
 	}
 
 	$aligenie->response($response);

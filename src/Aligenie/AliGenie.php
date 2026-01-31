@@ -53,7 +53,14 @@ class AliGenie extends Speakers
 	{
 		$decrypted = '';
 		$pi_key    = openssl_pkey_get_private($private_key);
-		$plainData = str_split(base64_decode($data), 128);
+		if($pi_key === FALSE)
+		{
+			return FALSE;
+		}
+		// determine chunk size based on key bits (supports 2048/4096 etc.)
+		$keyDetails = openssl_pkey_get_details($pi_key);
+		$chunkSize = isset($keyDetails['bits']) ? intval($keyDetails['bits'] / 8) : 128;
+		$plainData = str_split(base64_decode($data), $chunkSize);
 		foreach($plainData as $chunk)
 		{
 			$str = '';
@@ -75,21 +82,31 @@ class AliGenie extends Speakers
 	 */
 	protected function __request()
 	{
-		if(($input = json_decode(file_get_contents('php://input'), TRUE)) !== NULL)
+		$raw = file_get_contents('php://input');
+		$input = json_decode($raw, TRUE);
+		if($input === NULL)
 		{
-			//需要解密
-			if($this->privateKey != NULL)
-			{
-				if(($deInput = $this->privateKeyDecrypt($input['securityQuery'], $this->privateKey)) === FALSE)
-				{
-					throw new Exception('解密失败');
-				}
-				$input = json_decode($deInput, TRUE);
-			}
-			
-			$this->setLog('request')->setLog($input);
-			$this->request->handle($input);
+			throw new Exception('请求体不是有效的 JSON: ' . substr($raw, 0, 128));
 		}
+		
+		//需要解密（仅当存在 securityQuery 且私钥配置时）
+		if($this->privateKey != NULL && !empty($input['securityQuery']))
+		{
+			$deInput = $this->privateKeyDecrypt($input['securityQuery'], $this->privateKey);
+			if($deInput === FALSE)
+			{
+				throw new Exception('解密失败');
+			}
+			$decoded = json_decode($deInput, TRUE);
+			if($decoded === NULL || !is_array($decoded))
+			{
+				throw new Exception('解密后 JSON 解析失败');
+			}
+			$input = $decoded;
+		}
+		
+		$this->setLog('request')->setLog($input);
+		$this->request->handle($input);
 		
 		return $this;
 	}

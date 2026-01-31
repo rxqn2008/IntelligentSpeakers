@@ -1,2 +1,11 @@
 /vendor
 /.idea
+
+# Ignore demo generated/testing files
+/demo/payload.*
+/demo/payload.enc
+/demo/payload.b64
+/demo/payload.json
+/demo/public_key.pem
+/demo/request*.json
+/demo/speakers.log
